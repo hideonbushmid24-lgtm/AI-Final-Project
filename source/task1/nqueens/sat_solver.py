@@ -4,8 +4,8 @@ from time import perf_counter
 
 from pysat.solvers import Glucose3
 
-from nqueens.cnf_encoder import NQueensCNFEncoder
-from nqueens.validator import NQueensValidator
+from .cnf_encoder import NQueensCNFEncoder
+from .validator import NQueensValidator
 
 
 @dataclass
