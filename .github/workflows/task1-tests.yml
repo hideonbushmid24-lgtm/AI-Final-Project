@@ -1,0 +1,33 @@
+name: Task 1 tests
+
+on:
+  push:
+    branches:
+      - main
+      - fix/task1-validation
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "source/task1/**"
+      - "pytest.ini"
+      - "requirements.txt"
+      - "source/requirement.txt"
+      - ".github/workflows/task1-tests.yml"
+
+jobs:
+  task1:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Task 1 test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest python-sat
+      - name: Run the complete Task 1 test suite
+        run: python -m pytest source/task1/tests -v
