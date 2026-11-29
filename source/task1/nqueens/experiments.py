@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Iterable
 
 from .sat_solver import Glucose3NQueensSolver
+from .system_info import get_physical_core_count, get_processor_name
 
 
 class Glucose3ExperimentRunner:
@@ -191,7 +192,8 @@ class Glucose3ExperimentRunner:
             "GLUCOSE3 EXPERIMENT ENVIRONMENT",
             f"Operating system: {platform.platform()}",
             f"Python version: {platform.python_version()}",
-            f"Processor: {platform.processor()}",
+            f"Processor: {get_processor_name()}",
+            f"Physical CPU cores: {get_physical_core_count() or 'Not available'}",
             f"Machine architecture: {platform.machine()}",
             f"Logical CPU count: {__import__('os').cpu_count()}",
             f"N values: {n_values}",

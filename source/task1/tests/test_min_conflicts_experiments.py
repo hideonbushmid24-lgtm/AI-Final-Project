@@ -96,6 +96,11 @@ def test_experiment_runner_uses_paired_initial_states(tmp_path):
             == pair[1]["solver_seed"]
         )
 
+        assert {
+            int(row["run_order"])
+            for row in pair
+        } == {1, 2}
+
 
 def test_experiment_summary_contains_expected_fields(tmp_path):
     runner = MinConflictsExperimentRunner(
@@ -122,3 +127,33 @@ def test_experiment_summary_contains_expected_fields(tmp_path):
         assert "mean_steps_successful_only" in row
         assert "median_time_seconds" in row
         assert "mean_restarts" in row
+
+
+
+def test_experiment_runner_counterbalances_strategy_order(tmp_path):
+    runner = MinConflictsExperimentRunner(
+        n_values=[4],
+        repetitions=4,
+        max_steps=1000,
+        max_restarts=2,
+        base_seed=123,
+    )
+
+    raw_path, _, _ = runner.run(output_dir=tmp_path)
+
+    with raw_path.open(newline="", encoding="utf-8") as file:
+        rows = list(csv.DictReader(file))
+
+    first_strategy_by_trial = {}
+    for trial in range(1, 5):
+        pair = [row for row in rows if int(row["trial"]) == trial]
+        assert len(pair) == 2
+        first = next(row for row in pair if int(row["run_order"]) == 1)
+        first_strategy_by_trial[trial] = first["strategy"]
+
+    assert first_strategy_by_trial == {
+        1: "random",
+        2: "most_conflicted",
+        3: "random",
+        4: "most_conflicted",
+    }

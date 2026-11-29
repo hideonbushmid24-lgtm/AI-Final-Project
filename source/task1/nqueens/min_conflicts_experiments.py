@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Iterable
 
 from nqueens.min_conflicts import MinConflictsSolver
+from nqueens.system_info import get_physical_core_count, get_processor_name
 
 
 class MinConflictsExperimentRunner:
@@ -28,6 +29,7 @@ class MinConflictsExperimentRunner:
         "n",
         "trial",
         "strategy",
+        "run_order",
         "initial_seed",
         "solver_seed",
         "initial_positions",
@@ -119,12 +121,14 @@ class MinConflictsExperimentRunner:
         trial: int,
         strategy: str,
         initial_positions: list[int],
-        initial_seed: int
+        initial_seed: int,
+        run_order: int,
     ) -> dict:
         """Run one algorithm on a supplied initial state."""
 
-        # Different deterministic random streams are used
-        # for each strategy's tie-breaking decisions.
+        # Use a deterministic seed for tie-breaking so each run is reproducible.
+        # The strategies may consume random choices differently as their
+        # search paths and candidate sets diverge.
         solver_seed = initial_seed + 100
 
         solver = MinConflictsSolver(
@@ -143,6 +147,7 @@ class MinConflictsExperimentRunner:
             "n": n,
             "trial": trial,
             "strategy": strategy,
+            "run_order": run_order,
             "initial_seed": initial_seed,
             "solver_seed": solver_seed,
             "initial_positions": ";".join(
@@ -276,16 +281,18 @@ class MinConflictsExperimentRunner:
             "MIN-CONFLICTS EXPERIMENT ENVIRONMENT",
             f"Operating system: {platform.platform()}",
             f"Python version: {platform.python_version()}",
-            f"Processor: {platform.processor()}",
+            f"Processor: {get_processor_name()}",
+            f"Physical CPU cores: {get_physical_core_count() or 'Not available'}",
             f"Architecture: {platform.machine()}",
-            f"CPU count: {os.cpu_count()}",
+            f"Logical CPU count: {os.cpu_count()}",
             f"N values: {self.n_values}",
             f"Repetitions: {self.repetitions}",
             f"Maximum steps per restart: {self.max_steps}",
             f"Maximum restarts: {self.max_restarts}",
             f"Base seed: {self.base_seed}",
             "Strategies: random, most_conflicted",
-            "Both strategies use identical initial assignments."
+            "Both strategies use identical initial assignments.",
+            "Strategy order: counterbalanced by trial parity (random first on odd trials)."
         ]
 
         output_path.write_text(
@@ -337,15 +344,22 @@ class MinConflictsExperimentRunner:
                     )
                 )
 
-                # Each pair receives the same initial assignment.
-                for strategy in self.STRATEGIES:
+                # Counterbalance execution order within each paired trial.
+                # Odd trials run random first; even trials run the heuristic first.
+                strategy_order = (
+                    self.STRATEGIES
+                    if trial % 2 == 1
+                    else tuple(reversed(self.STRATEGIES))
+                )
 
+                for run_order, strategy in enumerate(strategy_order, start=1):
                     result = self._run_one(
                         n=n,
                         trial=trial,
                         strategy=strategy,
                         initial_positions=initial_positions,
-                        initial_seed=initial_seed
+                        initial_seed=initial_seed,
+                        run_order=run_order,
                     )
 
                     raw_rows.append(result)
