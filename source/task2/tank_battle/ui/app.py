@@ -3,7 +3,10 @@
 import pygame
 from pathlib import Path
 
-from ..constants import Action, PlayerId, Direction, GAME_WIDTH, GAME_HEIGHT
+from ..constants import (
+    Action, PlayerId, Direction, GAME_WIDTH, GAME_HEIGHT,
+    TANK_INITIAL_HP, BASE_INITIAL_HP,
+)
 from ..game_engine import GameEngine
 from ..scenario import create_default_scenario
 from ..agents import (
@@ -15,6 +18,7 @@ from ..agents import (
 
 WINDOW_WIDTH = 1100
 WINDOW_HEIGHT = 760
+PRESENTATION_UI_VERSION = 3
 FPS = 60
 CELL_SIZE = 44
 BOARD_LEFT = 28
@@ -27,22 +31,29 @@ PANEL_WIDTH = 440
 PANEL_HEIGHT = 640
 AI_DELAY_MS = 400
 
-BACKGROUND = (16, 25, 34)
-PANEL_BACKGROUND = (27, 39, 50)
-BOARD_LIGHT = (42, 58, 67)
-BOARD_DARK = (36, 51, 60)
-GRID_COLOR = (63, 82, 91)
-WHITE = (238, 243, 245)
-MUTED = (160, 175, 184)
-PLAYER_1_COLOR = (64, 160, 235)
-PLAYER_2_COLOR = (235, 91, 91)
-WALL_COLOR = (143, 124, 103)
-BULLET_COLOR = (255, 205, 74)
-BUTTON_COLOR = (51, 75, 91)
-BUTTON_HOVER = (67, 104, 127)
-BUTTON_DISABLED = (43, 52, 60)
-SUCCESS_COLOR = (100, 205, 145)
-WARNING_COLOR = (245, 190, 83)
+BACKGROUND = (11, 18, 29)
+PANEL_BACKGROUND = (22, 34, 49)
+PANEL_CARD = (29, 44, 61)
+PANEL_BORDER = (51, 72, 91)
+BOARD_LIGHT = (43, 62, 75)
+BOARD_DARK = (34, 49, 62)
+GRID_COLOR = (67, 91, 108)
+WHITE = (241, 247, 251)
+MUTED = (163, 181, 196)
+PLAYER_1_COLOR = (66, 177, 255)
+PLAYER_2_COLOR = (255, 105, 115)
+WALL_COLOR = (139, 117, 91)
+BULLET_COLOR = (255, 211, 91)
+BUTTON_COLOR = (43, 65, 85)
+BUTTON_HOVER = (58, 94, 122)
+BUTTON_DISABLED = (35, 47, 59)
+SUCCESS_COLOR = (82, 211, 155)
+WARNING_COLOR = (255, 193, 91)
+DANGER_COLOR = (255, 111, 119)
+ACCENT_COLOR = (61, 206, 197)
+GOLD_COLOR = (255, 198, 92)
+ARENA_EDGE = (74, 112, 139)
+TILE_INSET = (26, 41, 54)
 
 MODES = ("Human vs Human", "Human vs AI", "AI vs AI")
 DIRECTION_VECTORS = {
@@ -62,10 +73,11 @@ class TankBattleApp:
         self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
         self.clock = pygame.time.Clock()
 
-        self.title_font = pygame.font.SysFont("segoeui", 28, bold=True)
+        self.title_font = pygame.font.SysFont("segoeui", 31, bold=True)
         self.heading_font = pygame.font.SysFont("segoeui", 20, bold=True)
         self.font = pygame.font.SysFont("segoeui", 16)
         self.small_font = pygame.font.SysFont("segoeui", 13)
+        self.tiny_font = pygame.font.SysFont("segoeui", 11, bold=True)
 
         self.engine = GameEngine()
         self.state = create_default_scenario()
@@ -85,6 +97,7 @@ class TankBattleApp:
         self.buttons = []
         self.last_message = "Game ready. Player 1's turn."
         self.last_search_info = "No AI search performed yet."
+        self.last_search_result = None
         self.next_ai_time = pygame.time.get_ticks() + AI_DELAY_MS
         self._build_ai_agents()
 
@@ -160,12 +173,15 @@ class TankBattleApp:
             action = agent.get_action(self.state)
             result = getattr(agent, "last_result", None)
             if result is not None:
+                self.last_search_result = result
                 self.last_search_info = (
-                    f"Algorithm: {result.algorithm} | Nodes: "
-                    f"{result.nodes_explored} | Time: "
+                    f"Algorithm: {result.algorithm} | depth {result.max_depth_reached}/"
+                    f"{result.requested_depth} | nodes {result.nodes_explored} | "
+                    f"cutoffs {result.cutoffs} | pruned {result.pruned_branches} | "
                     f"{result.elapsed_time_ms:.2f} ms"
                 )
             else:
+                self.last_search_result = None
                 self.last_search_info = f"Agent: {agent.name}"
             self._apply_action(action, source=agent.name)
         except Exception as exc:
@@ -179,6 +195,7 @@ class TankBattleApp:
             agent.reset()
         self.last_message = "New game started."
         self.last_search_info = "No AI search performed yet."
+        self.last_search_result = None
         self.next_ai_time = pygame.time.get_ticks() + AI_DELAY_MS
 
     def _change_mode(self):
@@ -299,22 +316,107 @@ class TankBattleApp:
         surface = font.render(str(text), True, color)
         self.screen.blit(surface, surface.get_rect(center=rect.center))
 
-    def _draw_button(self, rect, label, action, enabled=True):
+    def _draw_button(self, rect, label, action, enabled=True, active=False, primary=False):
+        """Draw layered game-style controls with hover, active and disabled states."""
         hovered = enabled and rect.collidepoint(pygame.mouse.get_pos())
         if not enabled:
-            color = BUTTON_DISABLED
-        elif hovered:
-            color = BUTTON_HOVER
+            fill = BUTTON_DISABLED
+            border = (47, 63, 78)
+            text_color = (112, 132, 149)
+        elif primary:
+            fill = (31, 133, 174) if hovered else (24, 105, 145)
+            border = (93, 207, 229)
+            text_color = WHITE
+        elif active:
+            fill = (33, 99, 104) if hovered else (25, 76, 84)
+            border = ACCENT_COLOR
+            text_color = (220, 255, 250)
         else:
-            color = BUTTON_COLOR
-        pygame.draw.rect(self.screen, color, rect, border_radius=8)
-        pygame.draw.rect(
-            self.screen, (83, 105, 119), rect, width=1, border_radius=8
+            fill = (64, 101, 127) if hovered else BUTTON_COLOR
+            border = (119, 169, 194) if hovered else PANEL_BORDER
+            text_color = WHITE
+
+        pygame.draw.rect(self.screen, (6, 11, 19), rect.move(0, 3), border_radius=10)
+        pygame.draw.rect(self.screen, fill, rect, border_radius=10)
+        # Top bevel and lower edge make the controls read like physical game UI.
+        pygame.draw.line(
+            self.screen, (119, 158, 181) if hovered and enabled else (69, 91, 109),
+            (rect.x + 9, rect.y + 2), (rect.right - 9, rect.y + 2), 1,
         )
-        self._draw_centered_text(
-            label, rect, self.font, WHITE if enabled else MUTED
-        )
+        pygame.draw.rect(self.screen, border, rect, width=1, border_radius=10)
+        if active and enabled:
+            pygame.draw.rect(
+                self.screen, ACCENT_COLOR,
+                pygame.Rect(rect.x + 12, rect.bottom - 4, rect.width - 24, 3),
+                border_radius=2,
+            )
+        if primary and enabled:
+            pygame.draw.circle(self.screen, (194, 247, 255), (rect.x + 13, rect.centery), 3)
+        self._draw_centered_text(label, rect, self.small_font, text_color)
+        # Keep the button tuple contract unchanged for existing input handling/tests.
         self.buttons.append((rect, action, enabled))
+
+    def _draw_health_bar(self, x, y, width, hp, maximum, color):
+        """Draw a segmented HP meter with semantic warning colors."""
+        ratio = 0.0 if maximum <= 0 else max(0.0, min(1.0, hp / maximum))
+        track = pygame.Rect(x, y, width, 7)
+        pygame.draw.rect(self.screen, (9, 17, 27), track, border_radius=4)
+        if ratio <= 0.30:
+            fill_color = DANGER_COLOR
+        elif ratio <= 0.60:
+            fill_color = GOLD_COLOR
+        else:
+            fill_color = color
+        fill_width = int(width * ratio)
+        if fill_width > 0:
+            pygame.draw.rect(
+                self.screen, fill_color,
+                pygame.Rect(x, y, max(2, fill_width), 7), border_radius=4,
+            )
+            pygame.draw.line(
+                self.screen, (235, 249, 255),
+                (x + 3, y + 1), (x + max(3, fill_width - 3), y + 1), 1,
+            )
+        for segment in range(1, 5):
+            marker_x = x + width * segment // 5
+            pygame.draw.line(self.screen, (20, 34, 46), (marker_x, y + 1), (marker_x, y + 6), 1)
+
+    def _draw_player_status_card(self, rect, player, color):
+        tank = self.state.tanks[player]
+        base = self.state.bases[player]
+        is_turn = self.state.current_player == player and not self.state.is_terminal
+        border = color if is_turn else PANEL_BORDER
+        pygame.draw.rect(self.screen, (8, 16, 26), rect.move(0, 2), border_radius=10)
+        pygame.draw.rect(self.screen, PANEL_CARD, rect, border_radius=10)
+        pygame.draw.rect(self.screen, border, rect, width=2 if is_turn else 1, border_radius=10)
+        pygame.draw.circle(self.screen, color, (rect.x + 14, rect.y + 15), 4)
+        self._draw_text(f"PLAYER {player.value}", (rect.x + 25, rect.y + 8), self.tiny_font, color)
+        if is_turn:
+            self._draw_text("ACTIVE", (rect.right - 47, rect.y + 8), self.tiny_font, SUCCESS_COLOR)
+        self._draw_text(
+            f"TANK  {tank.hp}/{TANK_INITIAL_HP}",
+            (rect.x + 10, rect.y + 29), self.tiny_font, WHITE,
+        )
+        self._draw_health_bar(
+            rect.x + 91, rect.y + 34, rect.width - 103,
+            tank.hp, TANK_INITIAL_HP, color,
+        )
+        self._draw_text(
+            f"BASE  {base.hp}/{BASE_INITIAL_HP}",
+            (rect.x + 10, rect.y + 47), self.tiny_font, WHITE,
+        )
+        self._draw_health_bar(
+            rect.x + 91, rect.y + 52, rect.width - 103,
+            base.hp, BASE_INITIAL_HP, color,
+        )
+
+    def _draw_search_metric(self, rect, label, value, accent):
+        pygame.draw.rect(self.screen, PANEL_CARD, rect, border_radius=7)
+        pygame.draw.rect(self.screen, PANEL_BORDER, rect, width=1, border_radius=7)
+        pygame.draw.circle(self.screen, accent, (rect.x + 10, rect.centery), 3)
+        self._draw_text(label, (rect.x + 18, rect.y + 5), self.tiny_font, MUTED)
+        value_surface = self.tiny_font.render(str(value), True, WHITE)
+        self.screen.blit(value_surface, (rect.right - value_surface.get_width() - 8, rect.y + 5))
 
     def _cell_center(self, position):
         return (
@@ -322,52 +424,121 @@ class TankBattleApp:
             BOARD_TOP + position.y * CELL_SIZE + CELL_SIZE // 2,
         )
 
+    def _draw_glow(self, center, color, radius=30):
+        """Draw a soft translucent glow without changing the game state."""
+        diameter = radius * 2 + 2
+        glow = pygame.Surface((diameter, diameter), pygame.SRCALPHA)
+        glow_center = (diameter // 2, diameter // 2)
+        for layer in range(5, 0, -1):
+            ring_radius = max(1, int(radius * layer / 5))
+            alpha = 7 + (5 - layer) * 5
+            pygame.draw.circle(
+                glow, (*color, alpha), glow_center, ring_radius
+            )
+        self.screen.blit(glow, (center[0] - diameter // 2, center[1] - diameter // 2))
+
+    def _draw_background(self):
+        """Paint a subtle animated command-centre backdrop."""
+        self.screen.fill(BACKGROUND)
+        pygame.draw.rect(self.screen, (13, 24, 39), pygame.Rect(0, 0, WINDOW_WIDTH, 86))
+        pygame.draw.line(self.screen, (37, 59, 78), (0, 85), (WINDOW_WIDTH, 85), 1)
+
+        # Faint technical grid and slow-moving dust points add depth without
+        # competing with the battlefield or reducing text contrast.
+        for x in range(10, WINDOW_WIDTH, 55):
+            pygame.draw.line(self.screen, (14, 26, 39), (x, 88), (x, WINDOW_HEIGHT), 1)
+        ticks = pygame.time.get_ticks()
+        for index in range(22):
+            x = (index * 137 + ticks // (95 + (index % 4) * 35)) % WINDOW_WIDTH
+            y = (index * 71 + ticks // (150 + (index % 5) * 30)) % WINDOW_HEIGHT
+            radius = 1 if index % 4 else 2
+            pygame.draw.circle(self.screen, (31, 59, 77), (x, y), radius)
+
+        # Thin animated energy strip beneath the title bar.
+        sweep_x = 28 + (ticks // 12) % (WINDOW_WIDTH - 56)
+        pygame.draw.line(self.screen, (28, 56, 73), (28, 86), (WINDOW_WIDTH - 28, 86), 1)
+        pygame.draw.line(self.screen, ACCENT_COLOR, (max(28, sweep_x - 28), 86), (sweep_x, 86), 2)
+
+    def _draw_arena_corners(self, rect):
+        """Draw restrained sci-fi corner brackets around the arena card."""
+        length = 22
+        color = ARENA_EDGE
+        corners = (
+            (rect.left, rect.top, 1, 1),
+            (rect.right, rect.top, -1, 1),
+            (rect.left, rect.bottom, 1, -1),
+            (rect.right, rect.bottom, -1, -1),
+        )
+        for x, y, sx, sy in corners:
+            pygame.draw.line(self.screen, color, (x, y), (x + sx * length, y), 2)
+            pygame.draw.line(self.screen, color, (x, y), (x, y + sy * length), 2)
+
     def _draw_tank(self, player):
+        """Render a compact armored tank with a team-colored active-turn aura."""
         tank = self.state.tanks[player]
         if not tank.is_alive:
             return
         color = PLAYER_1_COLOR if player == PlayerId.PLAYER_1 else PLAYER_2_COLOR
         center_x, center_y = self._cell_center(tank.position)
-        pygame.draw.rect(
-            self.screen,
-            color,
-            pygame.Rect(center_x - 15, center_y - 15, 30, 30),
-            border_radius=7,
-        )
+        is_turn = self.state.current_player == player and not self.state.is_terminal
+        ticks = pygame.time.get_ticks()
+        pulse = 2 if (ticks // 240) % 2 == 0 else 0
+
+        if is_turn:
+            self._draw_glow((center_x, center_y), color, 35 + pulse)
+            pygame.draw.circle(self.screen, color, (center_x, center_y), 23 + pulse, 2)
+            pygame.draw.circle(self.screen, (205, 235, 249), (center_x, center_y), 27 + pulse, 1)
+
+        # Track housing and armored hull.
+        hull = pygame.Rect(center_x - 14, center_y - 12, 28, 24)
+        tracks = pygame.Rect(center_x - 18, center_y - 15, 36, 30)
+        pygame.draw.rect(self.screen, (8, 16, 25), tracks, border_radius=8)
+        pygame.draw.rect(self.screen, (80, 101, 116), tracks, width=1, border_radius=8)
+        for tread_y in (center_y - 10, center_y - 3, center_y + 4, center_y + 11):
+            pygame.draw.line(self.screen, (119, 139, 151), (center_x - 17, tread_y), (center_x - 14, tread_y), 2)
+            pygame.draw.line(self.screen, (119, 139, 151), (center_x + 14, tread_y), (center_x + 17, tread_y), 2)
+        pygame.draw.rect(self.screen, color, hull, border_radius=6)
+        pygame.draw.rect(self.screen, (225, 244, 255), hull, width=1, border_radius=6)
+        pygame.draw.line(self.screen, (20, 39, 55), (center_x - 8, center_y - 7), (center_x + 8, center_y - 7), 2)
+
+        # Turret and barrel follow the actual facing direction from the game state.
         dx, dy = DIRECTION_VECTORS[tank.facing]
-        pygame.draw.line(
-            self.screen,
-            WHITE,
-            (center_x, center_y),
-            (center_x + dx * 21, center_y + dy * 21),
-            7,
-        )
-        pygame.draw.circle(self.screen, WHITE, (center_x, center_y), 6)
-        label = self.small_font.render(f"P{player.value}", True, WHITE)
-        self.screen.blit(label, label.get_rect(center=(center_x, center_y + 23)))
+        barrel_start = (center_x, center_y)
+        barrel_end = (center_x + dx * 23, center_y + dy * 23)
+        pygame.draw.line(self.screen, (9, 18, 29), barrel_start, barrel_end, 8)
+        pygame.draw.line(self.screen, (226, 241, 248), barrel_start, barrel_end, 4)
+        pygame.draw.circle(self.screen, (16, 34, 49), (center_x, center_y), 9)
+        pygame.draw.circle(self.screen, color, (center_x, center_y), 7)
+        pygame.draw.circle(self.screen, (244, 249, 252), (center_x, center_y), 3)
+
+        label_rect = pygame.Rect(center_x - 13, center_y + 16, 26, 12)
+        pygame.draw.rect(self.screen, (7, 14, 23), label_rect, border_radius=5)
+        label = self.tiny_font.render(f"P{player.value}", True, WHITE)
+        self.screen.blit(label, label.get_rect(center=label_rect.center))
 
     def _draw_base(self, player):
+        """Render the base as a luminous command structure."""
         base = self.state.bases[player]
         if not base.is_alive:
             return
         color = PLAYER_1_COLOR if player == PlayerId.PLAYER_1 else PLAYER_2_COLOR
         center_x, center_y = self._cell_center(base.position)
-        rect = pygame.Rect(center_x - 15, center_y - 15, 30, 30)
-        pygame.draw.rect(self.screen, color, rect, border_radius=4)
-        pygame.draw.rect(self.screen, WHITE, rect, width=2, border_radius=4)
-        pygame.draw.line(
-            self.screen, WHITE,
-            (center_x - 7, center_y), (center_x + 7, center_y), 3
-        )
-        pygame.draw.line(
-            self.screen, WHITE,
-            (center_x, center_y - 7), (center_x, center_y + 7), 3
-        )
+        self._draw_glow((center_x, center_y), color, 25)
+        outer = pygame.Rect(center_x - 17, center_y - 17, 34, 34)
+        inner = pygame.Rect(center_x - 12, center_y - 12, 24, 24)
+        pygame.draw.rect(self.screen, (8, 16, 26), outer, border_radius=8)
+        pygame.draw.rect(self.screen, color, inner, border_radius=6)
+        pygame.draw.rect(self.screen, (241, 248, 253), outer, width=2, border_radius=8)
+        pygame.draw.rect(self.screen, (15, 34, 49), inner.inflate(-8, -8), border_radius=3)
+        pygame.draw.line(self.screen, WHITE, (center_x - 7, center_y), (center_x + 7, center_y), 2)
+        pygame.draw.line(self.screen, WHITE, (center_x, center_y - 7), (center_x, center_y + 7), 2)
+        pygame.draw.circle(self.screen, WHITE, (center_x, center_y), 3)
 
     def _draw_board(self):
-        board_rect = pygame.Rect(
-            BOARD_LEFT, BOARD_TOP, BOARD_WIDTH, BOARD_HEIGHT
-        )
+        """Render the tactical grid with bevels, metallic cover and glowing units."""
+        board_rect = pygame.Rect(BOARD_LEFT, BOARD_TOP, BOARD_WIDTH, BOARD_HEIGHT)
+        pygame.draw.rect(self.screen, (4, 9, 16), board_rect.inflate(12, 12), border_radius=10)
+        pygame.draw.rect(self.screen, (17, 32, 46), board_rect.inflate(6, 6), border_radius=7)
         pygame.draw.rect(self.screen, BOARD_DARK, board_rect)
 
         for y in range(GAME_HEIGHT):
@@ -380,7 +551,21 @@ class TankBattleApp:
                     CELL_SIZE,
                 )
                 pygame.draw.rect(self.screen, color, cell)
-                pygame.draw.rect(self.screen, GRID_COLOR, cell, width=1)
+                pygame.draw.line(
+                    self.screen, (59, 81, 96), cell.topleft,
+                    (cell.right - 1, cell.top), 1,
+                )
+                pygame.draw.line(
+                    self.screen, (24, 39, 52), (cell.left, cell.bottom - 1),
+                    (cell.right - 1, cell.bottom - 1), 1,
+                )
+                # Tiny inset corner marks create a technical floor-tile finish.
+                if (x + y) % 3 == 0:
+                    pygame.draw.line(
+                        self.screen, TILE_INSET,
+                        (cell.left + 5, cell.top + 5),
+                        (cell.left + 10, cell.top + 5), 1,
+                    )
 
         for position, wall in self.state.walls.items():
             rect = pygame.Rect(
@@ -389,23 +574,41 @@ class TankBattleApp:
                 CELL_SIZE - 8,
                 CELL_SIZE - 8,
             )
-            pygame.draw.rect(self.screen, WALL_COLOR, rect, border_radius=5)
-            pygame.draw.rect(
-                self.screen, (190, 171, 145), rect, width=2, border_radius=5
+            pygame.draw.rect(self.screen, (5, 12, 19), rect.move(0, 4), border_radius=6)
+            pygame.draw.rect(self.screen, (91, 82, 71), rect, border_radius=6)
+            pygame.draw.rect(self.screen, WALL_COLOR, rect.inflate(-3, -3), border_radius=5)
+            pygame.draw.line(
+                self.screen, (207, 190, 165),
+                (rect.x + 5, rect.y + 5), (rect.right - 5, rect.y + 5), 2,
             )
-            self._draw_centered_text(str(wall.hp), rect, self.small_font)
+            pygame.draw.line(
+                self.screen, (89, 75, 61),
+                (rect.x + 5, rect.bottom - 6), (rect.right - 5, rect.bottom - 6), 2,
+            )
+            for bolt_x, bolt_y in (
+                (rect.x + 6, rect.y + 6), (rect.right - 6, rect.y + 6),
+                (rect.x + 6, rect.bottom - 6), (rect.right - 6, rect.bottom - 6),
+            ):
+                pygame.draw.circle(self.screen, (45, 43, 40), (bolt_x, bolt_y), 2)
+            hp_badge = pygame.Rect(rect.centerx - 9, rect.centery - 8, 18, 16)
+            pygame.draw.rect(self.screen, (31, 29, 27), hp_badge, border_radius=5)
+            self._draw_centered_text(str(wall.hp), hp_badge, self.tiny_font, WHITE)
 
         self._draw_base(PlayerId.PLAYER_1)
         self._draw_base(PlayerId.PLAYER_2)
         self._draw_tank(PlayerId.PLAYER_1)
         self._draw_tank(PlayerId.PLAYER_2)
 
+        ticks = pygame.time.get_ticks()
+        pulse = 1 if (ticks // 220) % 2 == 0 else 0
         for bullet in self.state.bullets:
             center = self._cell_center(bullet.position)
-            pygame.draw.circle(self.screen, BULLET_COLOR, center, 6)
-            pygame.draw.circle(self.screen, WHITE, center, 2)
+            self._draw_glow(center, BULLET_COLOR, 14)
+            pygame.draw.circle(self.screen, (126, 92, 38), center, 9 + pulse)
+            pygame.draw.circle(self.screen, BULLET_COLOR, center, 5 + pulse)
+            pygame.draw.circle(self.screen, (255, 250, 225), center, 2)
 
-        pygame.draw.rect(self.screen, WHITE, board_rect, width=2)
+        pygame.draw.rect(self.screen, ARENA_EDGE, board_rect, width=2)
 
     def _draw_wrapped_text(self, text, x, y, max_width, font, color, max_lines=2):
         words = str(text).split()
@@ -426,151 +629,250 @@ class TankBattleApp:
             y += font.get_linesize() + 2
 
     def _draw_status_panel(self):
-        pygame.draw.rect(
-            self.screen,
-            PANEL_BACKGROUND,
-            pygame.Rect(PANEL_LEFT, PANEL_TOP, PANEL_WIDTH, PANEL_HEIGHT),
-            border_radius=12,
-        )
-        self._draw_text(
-            "GAME CONTROL", (PANEL_LEFT + 20, PANEL_TOP + 16), self.heading_font
-        )
+        """Render the control centre, match health and live search telemetry."""
+        panel = pygame.Rect(PANEL_LEFT, PANEL_TOP, PANEL_WIDTH, PANEL_HEIGHT)
+        pygame.draw.rect(self.screen, (7, 13, 22), panel.move(0, 5), border_radius=16)
+        pygame.draw.rect(self.screen, PANEL_BACKGROUND, panel, border_radius=16)
+        pygame.draw.rect(self.screen, PANEL_BORDER, panel, width=1, border_radius=16)
+
+        self._draw_text("CONTROL CENTER", (PANEL_LEFT + 20, PANEL_TOP + 13), self.heading_font)
+        pygame.draw.circle(self.screen, SUCCESS_COLOR, (PANEL_LEFT + PANEL_WIDTH - 24, PANEL_TOP + 27), 5)
+        self._draw_text("MATCH CONFIGURATION", (PANEL_LEFT + 20, PANEL_TOP + 43), self.tiny_font, MUTED)
 
         self._draw_button(
-            pygame.Rect(PANEL_LEFT + 20, PANEL_TOP + 56, 400, 40),
-            f"MODE: {self.current_mode}", "mode"
+            pygame.Rect(PANEL_LEFT + 20, PANEL_TOP + 62, 400, 34),
+            f"MODE   /   {self.current_mode.upper()}", "mode", active=True,
         )
         self._draw_button(
-            pygame.Rect(PANEL_LEFT + 20, PANEL_TOP + 106, 400, 40),
-            f"AI: {self.current_algorithm}", "algorithm"
+            pygame.Rect(PANEL_LEFT + 20, PANEL_TOP + 103, 400, 34),
+            f"AI SEARCH   /   {self.current_algorithm}", "algorithm", active=True,
         )
 
-        self._draw_text("Search depth:", (PANEL_LEFT + 20, PANEL_TOP + 169))
+        self._draw_text("SEARCH DEPTH", (PANEL_LEFT + 20, PANEL_TOP + 151), self.tiny_font, MUTED)
         self._draw_button(
-            pygame.Rect(PANEL_LEFT + 170, PANEL_TOP + 157, 55, 36),
-            "-", "depth_minus"
+            pygame.Rect(PANEL_LEFT + 235, PANEL_TOP + 141, 48, 31),
+            "−", "depth_minus", enabled=self.search_depth > 1,
         )
+        depth_rect = pygame.Rect(PANEL_LEFT + 291, PANEL_TOP + 141, 68, 31)
+        pygame.draw.rect(self.screen, (12, 23, 35), depth_rect, border_radius=8)
+        pygame.draw.rect(self.screen, PANEL_BORDER, depth_rect, width=1, border_radius=8)
+        self._draw_centered_text(f"{self.search_depth} PLY", depth_rect, self.font, ACCENT_COLOR)
         self._draw_button(
-            pygame.Rect(PANEL_LEFT + 235, PANEL_TOP + 157, 65, 36),
-            str(self.search_depth), "depth_display", enabled=False
-        )
-        self._draw_button(
-            pygame.Rect(PANEL_LEFT + 310, PANEL_TOP + 157, 55, 36),
-            "+", "depth_plus"
+            pygame.Rect(PANEL_LEFT + 367, PANEL_TOP + 141, 48, 31),
+            "+", "depth_plus", enabled=self.search_depth < 3,
         )
 
+        button_y = PANEL_TOP + 184
         self._draw_button(
-            pygame.Rect(PANEL_LEFT + 20, PANEL_TOP + 213, 190, 40),
-            "AI STEP", "ai_step"
+            pygame.Rect(PANEL_LEFT + 20, button_y, 190, 37),
+            "▶  AI STEP", "ai_step", primary=True,
         )
         self._draw_button(
-            pygame.Rect(PANEL_LEFT + 230, PANEL_TOP + 213, 190, 40),
-            f"AUTO PLAY: {'ON' if self.auto_play else 'OFF'}", "auto"
+            pygame.Rect(PANEL_LEFT + 230, button_y, 190, 37),
+            f"AUTO PLAY  {'ON' if self.auto_play else 'OFF'}", "auto",
+            active=self.auto_play,
         )
         self._draw_button(
-            pygame.Rect(PANEL_LEFT + 20, PANEL_TOP + 263, 190, 40),
-            "RESUME" if self.paused else "PAUSE", "pause"
+            pygame.Rect(PANEL_LEFT + 20, button_y + 44, 190, 37),
+            "▶  RESUME" if self.paused else "Ⅱ  PAUSE", "pause",
+            active=self.paused,
         )
         self._draw_button(
-            pygame.Rect(PANEL_LEFT + 230, PANEL_TOP + 263, 190, 40),
-            "RESET GAME", "reset"
+            pygame.Rect(PANEL_LEFT + 230, button_y + 44, 190, 37),
+            "↻  RESET MATCH", "reset",
         )
         self._draw_button(
-            pygame.Rect(PANEL_LEFT + 20, PANEL_TOP + 313, 190, 40),
-            "LOAD PLUGIN", "plugin_load"
+            pygame.Rect(PANEL_LEFT + 20, button_y + 88, 190, 34),
+            "＋  LOAD PLUGIN", "plugin_load",
         )
         self._draw_button(
-            pygame.Rect(PANEL_LEFT + 230, PANEL_TOP + 313, 190, 40),
-            "CLEAR PLUGIN", "plugin_clear", enabled=self.plugin_path is not None
+            pygame.Rect(PANEL_LEFT + 230, button_y + 88, 190, 34),
+            "CLEAR PLUGIN", "plugin_clear", enabled=self.plugin_path is not None,
+            active=self.plugin_path is not None,
         )
 
-        section_y = PANEL_TOP + 354
-        self._draw_text(
-            "GAME STATUS", (PANEL_LEFT + 20, section_y), self.heading_font
+        divider_y = PANEL_TOP + 347
+        pygame.draw.line(
+            self.screen, PANEL_BORDER,
+            (PANEL_LEFT + 20, divider_y), (PANEL_LEFT + PANEL_WIDTH - 20, divider_y), 1,
         )
-        self._draw_text(
-            f"Cycle: {self.state.cycle_number}",
-            (PANEL_LEFT + 20, section_y + 31)
-        )
-        self._draw_text(
-            f"Current player: Player {self.state.current_player.value}",
-            (PANEL_LEFT + 20, section_y + 55)
-        )
-        self._draw_text(
-            f"Tank 1 HP: {self.state.tanks[PlayerId.PLAYER_1].hp}",
-            (PANEL_LEFT + 20, section_y + 82), color=PLAYER_1_COLOR
-        )
-        self._draw_text(
-            f"Base 1 HP: {self.state.bases[PlayerId.PLAYER_1].hp}",
-            (PANEL_LEFT + 225, section_y + 82), color=PLAYER_1_COLOR
-        )
-        self._draw_text(
-            f"Tank 2 HP: {self.state.tanks[PlayerId.PLAYER_2].hp}",
-            (PANEL_LEFT + 20, section_y + 108), color=PLAYER_2_COLOR
-        )
-        self._draw_text(
-            f"Base 2 HP: {self.state.bases[PlayerId.PLAYER_2].hp}",
-            (PANEL_LEFT + 225, section_y + 108), color=PLAYER_2_COLOR
-        )
-        self._draw_text(
-            "LAST EVENT", (PANEL_LEFT + 20, section_y + 145), self.heading_font
-        )
-        self._draw_wrapped_text(
-            self.last_message, PANEL_LEFT + 20, section_y + 171,
-            PANEL_WIDTH - 40, self.small_font, MUTED, max_lines=2
-        )
-        self._draw_text(
-            "AI SEARCH", (PANEL_LEFT + 20, section_y + 215), self.heading_font
-        )
-        self._draw_wrapped_text(
-            self.last_search_info, PANEL_LEFT + 20, section_y + 241,
-            PANEL_WIDTH - 40, self.small_font, SUCCESS_COLOR, max_lines=2
-        )
-
-    def _draw_interface(self):
-        self.screen.fill(BACKGROUND)
-        self._draw_text("TANK BATTLE", (28, 24), self.title_font)
-        self._draw_text(
-            "AI Adversarial Search Demonstration", (30, 65), self.small_font, MUTED
-        )
-        self._draw_text("GAME BOARD - 13 x 13", (BOARD_LEFT, 88), self.heading_font)
-        self._draw_board()
-        self.buttons = []
-        self._draw_status_panel()
-
-        self._draw_text(
-            "P1: W A S D = Move | F / SPACE = Fire | X = Stay",
-            (28, 700), self.small_font, MUTED
-        )
-        self._draw_text(
-            "P2: Arrow Keys = Move | Right Ctrl = Fire | Enter = Stay",
-            (28, 722), self.small_font, MUTED
-        )
-
-        if self.paused:
-            overlay = pygame.Surface((BOARD_WIDTH, BOARD_HEIGHT), pygame.SRCALPHA)
-            overlay.fill((0, 0, 0, 115))
-            self.screen.blit(overlay, (BOARD_LEFT, BOARD_TOP))
-            self._draw_centered_text(
-                "PAUSED",
-                pygame.Rect(BOARD_LEFT, BOARD_TOP, BOARD_WIDTH, BOARD_HEIGHT),
-                self.title_font,
-            )
+        status_y = divider_y + 12
+        self._draw_text("MATCH STATUS", (PANEL_LEFT + 20, status_y), self.heading_font)
 
         if self.state.is_terminal:
-            result = (
-                "DRAW" if self.state.winner is None
-                else f"PLAYER {self.state.winner.value} WINS"
+            status_text = "MATCH FINISHED"
+            status_color = WARNING_COLOR
+        elif self.paused:
+            status_text = "PAUSED"
+            status_color = WARNING_COLOR
+        elif self._is_ai_player(self.state.current_player):
+            status_text = "AI TURN"
+            status_color = ACCENT_COLOR
+        else:
+            status_text = "PLAYER TURN"
+            status_color = SUCCESS_COLOR
+        status_chip = pygame.Rect(PANEL_LEFT + 278, status_y + 2, 142, 25)
+        pygame.draw.rect(self.screen, (12, 23, 35), status_chip, border_radius=12)
+        pygame.draw.rect(self.screen, status_color, status_chip, width=1, border_radius=12)
+        self._draw_centered_text(status_text, status_chip, self.tiny_font, status_color)
+
+        info_y = status_y + 34
+        cycle_rect = pygame.Rect(PANEL_LEFT + 20, info_y, 116, 38)
+        turn_rect = pygame.Rect(PANEL_LEFT + 146, info_y, 274, 38)
+        for rect in (cycle_rect, turn_rect):
+            pygame.draw.rect(self.screen, PANEL_CARD, rect, border_radius=8)
+            pygame.draw.rect(self.screen, PANEL_BORDER, rect, width=1, border_radius=8)
+        self._draw_text("CYCLE", (cycle_rect.x + 9, cycle_rect.y + 4), self.tiny_font, MUTED)
+        self._draw_text(str(self.state.cycle_number), (cycle_rect.x + 9, cycle_rect.y + 18), self.font, WHITE)
+        active_player_color = PLAYER_1_COLOR if self.state.current_player == PlayerId.PLAYER_1 else PLAYER_2_COLOR
+        self._draw_text("CURRENT TURN", (turn_rect.x + 10, turn_rect.y + 4), self.tiny_font, MUTED)
+        self._draw_text(
+            f"PLAYER {self.state.current_player.value}",
+            (turn_rect.x + 10, turn_rect.y + 17), self.font, active_player_color,
+        )
+
+        card_y = info_y + 46
+        self._draw_player_status_card(
+            pygame.Rect(PANEL_LEFT + 20, card_y, 194, 65),
+            PlayerId.PLAYER_1, PLAYER_1_COLOR,
+        )
+        self._draw_player_status_card(
+            pygame.Rect(PANEL_LEFT + 226, card_y, 194, 65),
+            PlayerId.PLAYER_2, PLAYER_2_COLOR,
+        )
+
+        event_y = card_y + 69
+        self._draw_text("LAST EVENT", (PANEL_LEFT + 20, event_y), self.tiny_font, MUTED)
+        message_color = DANGER_COLOR if "error" in self.last_message.lower() else WHITE
+        self._draw_wrapped_text(
+            self.last_message, PANEL_LEFT + 20, event_y + 16,
+            PANEL_WIDTH - 40, self.small_font, message_color, max_lines=2,
+        )
+
+        search_y = PANEL_TOP + 562
+        pygame.draw.line(
+            self.screen, PANEL_BORDER,
+            (PANEL_LEFT + 20, search_y - 4), (PANEL_LEFT + PANEL_WIDTH - 20, search_y - 4), 1,
+        )
+        search = self.last_search_result
+        search_label = "AI SEARCH TELEMETRY"
+        self._draw_text(search_label, (PANEL_LEFT + 20, search_y), self.tiny_font, ACCENT_COLOR)
+        if search is None:
+            values = ("—", "—", "—", "—")
+        else:
+            values = (
+                f"{search.nodes_explored:,}",
+                f"{search.elapsed_time_ms:.2f} ms",
+                f"{search.cutoffs:,}",
+                f"{search.pruned_branches:,}",
+            )
+        metric_y = search_y + 19
+        metric_w = 194
+        metric_h = 25
+        metric_data = (
+            ("NODES", values[0], PLAYER_1_COLOR),
+            ("TIME", values[1], ACCENT_COLOR),
+            ("CUTOFFS", values[2], WARNING_COLOR),
+            ("PRUNED", values[3], SUCCESS_COLOR),
+        )
+        for index, (label, value, accent) in enumerate(metric_data):
+            col = index % 2
+            row = index // 2
+            rect = pygame.Rect(
+                PANEL_LEFT + 20 + col * 206,
+                metric_y + row * 30,
+                metric_w,
+                metric_h,
+            )
+            self._draw_search_metric(rect, label, value, accent)
+
+    def _draw_interface(self):
+        """Draw the next-gen tactical presentation; gameplay remains untouched."""
+        self._draw_background()
+
+        # Command header.
+        self._draw_text("TANK BATTLE", (28, 13), self.title_font)
+        self._draw_text(
+            "TACTICAL ARENA   /   ADVERSARIAL SEARCH   /   MINIMAX + ALPHA-BETA",
+            (31, 53), self.small_font, MUTED,
+        )
+        brand_rect = pygame.Rect(WINDOW_WIDTH - 237, 22, 207, 34)
+        pygame.draw.rect(self.screen, (16, 53, 69), brand_rect, border_radius=17)
+        pygame.draw.rect(self.screen, ACCENT_COLOR, brand_rect, width=1, border_radius=17)
+        self._draw_centered_text(
+            "AI FINAL PROJECT  ·  TASK 02", brand_rect, self.tiny_font, ACCENT_COLOR
+        )
+        live_x = WINDOW_WIDTH - 258
+        pygame.draw.circle(self.screen, SUCCESS_COLOR, (live_x, 39), 4)
+
+        # Battlefield frame and identity.
+        board_card = pygame.Rect(18, 95, BOARD_WIDTH + 20, BOARD_HEIGHT + 42)
+        pygame.draw.rect(self.screen, (4, 9, 16), board_card.move(0, 6), border_radius=16)
+        pygame.draw.rect(self.screen, (18, 32, 47), board_card, border_radius=16)
+        pygame.draw.rect(self.screen, PANEL_BORDER, board_card, width=1, border_radius=16)
+        self._draw_arena_corners(board_card)
+        self._draw_text("BATTLEFIELD", (BOARD_LEFT, 88), self.heading_font)
+        self._draw_text(
+            f"{GAME_WIDTH} × {GAME_HEIGHT} GRID   ·   BASE ASSAULT",
+            (BOARD_LEFT + 176, 94), self.tiny_font, MUTED,
+        )
+
+        self.buttons = []
+        self._draw_board()
+        self._draw_status_panel()
+
+        # Legend and concise controls are placed in small HUD chips.
+        legend_y = BOARD_TOP + BOARD_HEIGHT + 12
+        legend_items = (
+            (BOARD_LEFT, PLAYER_1_COLOR, "P1  BLUE"),
+            (BOARD_LEFT + 116, PLAYER_2_COLOR, "P2  RED"),
+            (BOARD_LEFT + 226, GOLD_COLOR, "PROJECTILE"),
+        )
+        for x, color, label in legend_items:
+            chip = pygame.Rect(x, legend_y, 104, 20)
+            pygame.draw.rect(self.screen, (17, 31, 45), chip, border_radius=9)
+            pygame.draw.circle(self.screen, color, (chip.x + 10, chip.centery), 3)
+            self._draw_text(label, (chip.x + 19, chip.y + 4), self.tiny_font, color)
+        self._draw_text(
+            "P1 WASD / F FIRE     ·     P2 ARROWS / CTRL FIRE",
+            (BOARD_LEFT, legend_y + 25), self.small_font, MUTED,
+        )
+
+        # Pause and result screens use a focused modal instead of plain text.
+        if self.paused or self.state.is_terminal:
+            overlay = pygame.Surface((BOARD_WIDTH, BOARD_HEIGHT), pygame.SRCALPHA)
+            overlay.fill((3, 8, 16, 178))
+            self.screen.blit(overlay, (BOARD_LEFT, BOARD_TOP))
+            modal = pygame.Rect(
+                BOARD_LEFT + 76,
+                BOARD_TOP + BOARD_HEIGHT // 2 - 66,
+                BOARD_WIDTH - 152,
+                132,
+            )
+            pygame.draw.rect(self.screen, (7, 16, 27), modal.move(0, 5), border_radius=16)
+            pygame.draw.rect(self.screen, PANEL_BACKGROUND, modal, border_radius=16)
+            if self.state.is_terminal:
+                accent = WARNING_COLOR if self.state.winner is None else (
+                    PLAYER_1_COLOR if self.state.winner == PlayerId.PLAYER_1 else PLAYER_2_COLOR
+                )
+                headline = "MATCH DRAW" if self.state.winner is None else f"PLAYER {self.state.winner.value} VICTORY"
+                subline = "The battlefield is neutralized" if self.state.winner is None else "Enemy base neutralized  ·  Match complete"
+            else:
+                accent = WARNING_COLOR
+                headline = "GAME PAUSED"
+                subline = "Press P or RESUME to return to the battlefield"
+            pygame.draw.rect(self.screen, accent, modal, width=2, border_radius=16)
+            accent_line = pygame.Rect(modal.x + 24, modal.y + 15, 42, 3)
+            pygame.draw.rect(self.screen, accent, accent_line, border_radius=2)
+            self._draw_centered_text(
+                headline, pygame.Rect(modal.x + 10, modal.y + 32, modal.width - 20, 38),
+                self.title_font, accent,
             )
             self._draw_centered_text(
-                result,
-                pygame.Rect(
-                    BOARD_LEFT, BOARD_TOP + BOARD_HEIGHT // 2 - 30,
-                    BOARD_WIDTH, 60
-                ),
-                self.title_font,
-                WARNING_COLOR,
+                subline, pygame.Rect(modal.x + 12, modal.y + 76, modal.width - 24, 25),
+                self.small_font, MUTED,
             )
+
         pygame.display.flip()
 
     def _handle_button(self, action):
