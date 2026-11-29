@@ -8,8 +8,8 @@ import statistics
 from pathlib import Path
 from typing import Iterable
 
-from nqueens.min_conflicts import MinConflictsSolver
-from nqueens.system_info import get_physical_core_count, get_processor_name
+from .min_conflicts import MinConflictsSolver
+from .system_info import get_physical_core_count, get_processor_name
 
 
 class MinConflictsExperimentRunner:
