@@ -356,3 +356,7 @@ The benchmark results describe the implemented puzzles and
 configuration. They do not establish that the reference puzzle
 has a unique mathematical solution.
 
+
+## Live Demo Guide
+
+For the recommended presentation sequence, see the [Live Demo Guide](../../docs/DEMO_GUIDE.md).
