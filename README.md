@@ -1,92 +1,128 @@
-﻿# Introduction to Artificial Intelligence - Final Project
+# Introduction to Artificial Intelligence – Final Project
 
-## Project Overview
+<!-- AI-FINAL-PROJECT-DOCS-2026 -->
 
-This project is developed for the Introduction to Artificial Intelligence course.
+A Python project for the **Introduction to Artificial Intelligence** course. The repository contains three AI tasks, interactive Pygame demonstrations, automated tests, and experimental results.
+
+## Quick Navigation
+
+- [Task 1 – N-Queens](source/task1/README.md)
+- [Task 2 – Tank Battle](source/task2/README.md)
+- [Task 3 – Kakuro CSP](source/task3/README.md)
+- [Live Demo Guide](docs/DEMO_GUIDE.md)
+- [Task 1 GUI Guide](source/task1/GUI_GUIDE.md)
 
 ## Project Tasks
 
-### Task 1: N-Queens
-- Propositional Logic
-- CNF
-- Glucose3 SAT Solver
-- Min-Conflicts
+| Task | Problem | Main AI techniques | Interactive demo |
+|---|---|---|---|
+| 1 | N-Queens | Propositional Logic, CNF, Glucose3 SAT, Min-Conflicts | Pygame board visualizer |
+| 2 | Tank Battle | Minimax, Alpha-Beta Pruning, heuristic evaluation | Pygame turn-based game |
+| 3 | Kakuro | CSP, Generalized Arc Consistency (GAC), Constraint Propagation, Backtracking, MRV, Degree, LCV | Pygame puzzle visualizer |
 
-### Task 2: Tank Battle Game
-- Zero-Sum Game
-- Minimax Search
-- Alpha-Beta Pruning
-- Heuristic Minimax
-- PyGame
+## Requirements
 
-### Task 3: Kakuro
-- Constraint Satisfaction Problems
-- Constraint Propagation
-- Backtracking Search
-- Heuristics
-- Graphical User Interface
+- Python installed and available as `python` in the terminal.
+- Git, to clone the repository.
+- The Python packages declared in `requirements.txt`.
 
-## Technologies
-
-- Python
-- PySAT
-- PyGame
-- Visual Studio Code
-- Git and GitHub
-
-## Project Structure
-
-- source/task1: N-Queens
-- source/task2: Tank Battle
-- source/task3: Kakuro
-- source/data: Test data
-- source/notebooks: Jupyter notebooks
-- source/results: Experimental results
-- report: IEEE report files
-- docs: Project documentation
+The root `requirements.txt` delegates to `source/requirement.txt`. The project dependencies are Python-SAT, Pytest, Matplotlib, and Pygame CE (`pygame-ce==2.5.8`).
 
 ## Installation
 
-Create and activate a virtual environment, then install dependencies:
+Run these commands from the **repository root**.
 
-    pip install -r requirements.txt
+### Windows PowerShell
 
-## Team Contributions
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
 
-To be updated.
+If PowerShell blocks virtual-environment activation, allow it for the current terminal session only, then activate again:
 
-## Project Status
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
 
-- Task 1: N-Queens implementation and experimental evaluation completed.
-- Task 2: Tank Battle implementation, GUI integration, and testing completed.
-- Task 3: Kakuro CSP solver, GUI, and experimental evaluation completed.
+### macOS / Linux
 
-Task-specific setup instructions, test commands, and experimental
-results are documented in the corresponding task README files.
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
 
-## Testing
+## Launch the Interactive Demos
 
-Run Task 3 tests:
+All commands below are run from the repository root, with the virtual environment activated.
 
-    python -m pytest source/task3/tests -v
+| Task | Command |
+|---|---|
+| Task 1 – N-Queens (default N = 8) | `python -m source.task1.nqueens.gui` |
+| Task 1 – choose an initial board size | `python -m source.task1.nqueens.gui --n 12` |
+| Task 2 – Tank Battle | `python -m source.task2.tank_battle.ui.app` |
+| Task 3 – Kakuro | `python -m source.task3.kakuro.ui.app` |
 
-Run Task 2 tests:
+For the recommended order, controls, and a short presentation walkthrough, see the [Live Demo Guide](docs/DEMO_GUIDE.md).
 
-    python -m pytest source/task2/tests -q
+## Run Tests
 
-Some Task 1 Glucose3 tests may require a Windows environment
-that permits loading the PySAT native solver extension.
+Run the complete test suite:
+
+```powershell
+python -m pytest -q
+```
+
+Run an individual task's tests:
+
+```powershell
+python -m pytest source/task1/tests -q
+python -m pytest source/task2/tests -q
+python -m pytest source/task3/tests -q
+```
+
+Use `-v` instead of `-q` to display individual test names.
 
 ## Experimental Results
 
-Experimental data and figures are stored under:
+Previously recorded raw data, summary tables, environment descriptions, and figures are stored under:
 
-    source/results/task1/
-    source/results/task2/
-    source/results/task3/
+- `source/results/task1/`
+- `source/results/task2/`
+- `source/results/task3/`
 
-## Documentation
+The experiment runners are separate from the interactive demos. **Do not run benchmark commands during the live presentation.** Some runners regenerate files under `source/results/`; review the output tag or back up existing result files before intentionally rerunning an experiment.
 
-- Task 3: source/task3/README.md
-- IEEE report: report/ieee/
-- Project documentation: docs/
+On some Windows configurations, the operating system may block loading the native PySAT/Glucose3 extension. If Glucose3 cannot be loaded on the presentation machine, use the Min-Conflicts option for the live N-Queens demo or run Glucose3 in an environment that permits the native extension.
+
+Task-specific benchmark instructions are documented in each task README.
+
+## Repository Layout
+
+```text
+.
+├── README.md
+├── requirements.txt
+├── source/
+│   ├── requirement.txt
+│   ├── task1/                 # N-Queens solver, GUI, tests, and guide
+│   ├── task2/                 # Tank Battle engine, agents, GUI, and tests
+│   ├── task3/                 # Kakuro CSP solver, GUI, and tests
+│   ├── data/                  # Supporting input data
+│   ├── notebooks/             # Jupyter notebooks
+│   └── results/               # Recorded experiment outputs and figures
+├── docs/
+│   └── DEMO_GUIDE.md
+└── report/                    # Project report materials
+```
+
+## Task Documentation
+
+- [Task 1 – N-Queens](source/task1/README.md)
+- [Task 2 – Tank Battle](source/task2/README.md)
+- [Task 3 – Kakuro CSP](source/task3/README.md)
